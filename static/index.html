@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeadlineSense — Academic Deadline Collision Detector</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+  <div class="min-h-screen flex flex-col lg:flex-row">
+    <!-- Left Sidebar -->
+    <aside class="w-full lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-5 flex flex-col justify-between shrink-0">
+      <div class="space-y-6">
+        <div>
+          <div class="flex items-center justify-between">
+            <h1 class="text-xl font-bold text-slate-900">DeadlineSense</h1>
+            <span class="text-[11px] font-semibold uppercase tracking-wider bg-indigo-50 text-indigo-700 border border-indigo-200 px-2 py-0.5 rounded">
+              IEEE
+            </span>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">
+            Deterministic deadline collision &amp; study planner
+          </p>
+        </div>
+
+        <nav class="space-y-1.5" aria-label="Primary Sidebar Navigation">
+          <button
+            type="button"
+            data-nav-view="dashboard"
+            class="w-full flex items-center justify-between rounded-lg bg-indigo-600 px-3.5 py-2.5 text-sm font-semibold text-white transition"
+          >
+            <span>Dashboard</span>
+            <span class="text-xs opacity-80">Overview</span>
+          </button>
+
+          <button
+            type="button"
+            data-nav-view="add-task"
+            class="w-full flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          >
+            <span>Add Task</span>
+            <span class="text-xs text-slate-400">+</span>
+          </button>
+
+          <button
+            type="button"
+            data-nav-view="tasks-collisions"
+            class="w-full flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          >
+            <span>Tasks &amp; Collisions</span>
+            <span class="text-xs text-slate-400">List</span>
+          </button>
+
+          <button
+            type="button"
+            data-nav-view="scheduler"
+            class="w-full flex items-center justify-between rounded-lg px-3.5 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-100 transition"
+          >
+            <span>Study Scheduler</span>
+            <span id="active-daily-limit-label" class="text-xs font-semibold text-indigo-600">3h/day</span>
+          </button>
+        </nav>
+
+        <!-- Daily Limit Quick Box -->
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3.5 space-y-2.5">
+          <label for="daily-limit-input" class="block text-xs font-bold text-slate-700">
+            Daily Study Limit (Hours)
+          </label>
+          <p class="text-[11px] text-slate-500 leading-snug">
+            Default is 3.0h; enter 3+ hours to expand daily capacity.
+          </p>
+          <div class="flex items-center gap-2">
+            <input
+              id="daily-limit-input"
+              type="number"
+              step="0.5"
+              min="0.5"
+              max="24"
+              value="3.0"
+              class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-semibold text-slate-900 focus:border-indigo-500 focus:outline-none"
+            />
+            <button
+              id="apply-daily-limit-btn"
+              type="button"
+              class="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition shrink-0"
+            >
+              Set
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-6 mt-6 border-t border-slate-200 text-[11px] text-slate-500 space-y-1">
+        <p class="font-semibold text-slate-700">Deterministic Engine</p>
+        <p>Priority scale: 1–5 importance + urgency &amp; effort weights.</p>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+      <!-- Top Action Bar -->
+      <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 shadow-sm">
+        <div class="flex items-center gap-3">
+          <span
+            id="api-status"
+            class="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-200 text-slate-700"
+          >
+            Connecting...
+          </span>
+          <span class="text-xs text-slate-500">
+            Local SQLite Backend (<code class="text-slate-700">127.0.0.1:8000</code>)
+          </span>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            id="load-sample-btn"
+            type="button"
+            class="rounded-lg bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-indigo-500 transition"
+          >
+            Load Sample Data
+          </button>
+          <button
+            id="toggle-completed-btn"
+            type="button"
+            class="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+          >
+            Show Completed (0)
+          </button>
+        </div>
+      </header>
+
+      <!-- Feedback Banner -->
+      <div id="feedback-banner" class="hidden"></div>
+
+      <!-- Overload Warning Banner -->
+      <section
+        id="overload-banner"
+        class="hidden rounded-xl border border-red-300 bg-red-50 p-4 text-red-900 shadow-sm"
+      >
+        <h2 class="text-sm font-bold uppercase tracking-wide text-red-800">
+          Deadline Collision Alert
+        </h2>
+        <p id="overload-summary" class="text-sm mt-1"></p>
+        <ul id="overload-details" class="list-disc list-inside text-xs mt-2 space-y-1"></ul>
+      </section>
+
+      <!-- KPI Summary Cards (Dashboard & Tasks/Collisions) -->
+      <section
+        data-view-panel="dashboard,tasks-collisions"
+        class="grid grid-cols-2 lg:grid-cols-4 gap-4"
+      >
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Pending Effort</p>
+          <p id="kpi-pending-hours" class="text-2xl font-bold text-slate-900 mt-1">0h</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Collision Dates</p>
+          <p id="kpi-collision-days" class="text-2xl font-bold text-red-600 mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Incomplete Tasks</p>
+          <p id="kpi-incomplete-count" class="text-2xl font-bold text-indigo-600 mt-1">0</p>
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <p class="text-xs font-medium text-slate-500">Unscheduled Overflow</p>
+          <p id="kpi-overflow-hours" class="text-2xl font-bold text-amber-600 mt-1">0h</p>
+        </div>
+      </section>
+
+      <!-- VIEW 1: DASHBOARD (3 Analytical Graphs + Top Priority Snapshot) -->
+      <section data-view-panel="dashboard" class="space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <article class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <h2 class="text-sm font-bold text-slate-900">1. Effort by Due Date</h2>
+            <p class="text-xs text-slate-500 mb-3">Red bars indicate collision dates</p>
+            <div class="h-52">
+              <canvas id="chart-due-workload"></canvas>
+            </div>
+          </article>
+
+          <article class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <h2 class="text-sm font-bold text-slate-900">2. Daily Plan vs. Limit</h2>
+            <p class="text-xs text-slate-500 mb-3">Scheduled hours vs. custom daily cap</p>
+            <div class="h-52">
+              <canvas id="chart-daily-plan"></canvas>
+            </div>
+          </article>
+
+          <article class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+            <h2 class="text-sm font-bold text-slate-900">3. Effort by Subject</h2>
+            <p class="text-xs text-slate-500 mb-3">Incomplete hours across courses</p>
+            <div class="h-52">
+              <canvas id="chart-subject-effort"></canvas>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- VIEW 2: ADD TASK FORM -->
+      <section
+        data-view-panel="add-task,dashboard"
+        class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm"
+      >
+        <h2 class="text-base font-bold text-slate-900 mb-4">Add New Academic Task</h2>
+        <form id="add-task-form" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-4 items-end">
+          <div class="lg:col-span-2">
+            <label for="title" class="block text-xs font-semibold text-slate-700 mb-1">
+              Task Title
+            </label>
+            <input
+              id="title"
+              type="text"
+              required
+              placeholder="e.g., Physics Lab Report"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="subject" class="block text-xs font-semibold text-slate-700 mb-1">
+              Subject
+            </label>
+            <input
+              id="subject"
+              type="text"
+              required
+              placeholder="e.g., Physics"
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <label for="due_date" class="block text-xs font-semibold text-slate-700 mb-1">
+              Due Date
+            </label>
+            <input
+              id="due_date"
+              type="date"
+              required
+              class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+            />
+          </div>
+
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label for="importance" class="block text-xs font-semibold text-slate-700 mb-1">
+                Priority (1–5)
+              </label>
+              <input
+                id="importance"
+                type="number"
+                min="1"
+                max="5"
+                value="3"
+                required
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label for="effort_hours" class="block text-xs font-semibold text-slate-700 mb-1">
+                Effort (h)
+              </label>
+              <input
+                id="effort_hours"
+                type="number"
+                step="0.5"
+                min="0.5"
+                value="2.0"
+                required
+                class="w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm focus:border-indigo-500 focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div>
+            <button
+              type="submit"
+              class="w-full rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition"
+            >
+              Add Task
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <!-- VIEW 3: PRIORITIZED TASKS & COLLISION RULES BREAKDOWN -->
+      <div data-view-panel="dashboard,tasks-collisions" class="space-y-6">
+        <section class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Prioritized Incomplete Tasks</h2>
+              <p class="text-xs text-slate-500">
+                Ranked deterministically by urgency, importance (1–5), and effort hours
+              </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input
+                id="search-task-input"
+                type="search"
+                placeholder="Search title or subject..."
+                class="rounded-lg border border-slate-300 px-3 py-1.5 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+              <select
+                id="filter-priority-select"
+                class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-700 focus:border-indigo-500 focus:outline-none"
+              >
+                <option value="all">All Tiers</option>
+                <option value="high">High (75+)</option>
+                <option value="medium">Medium (45–74)</option>
+                <option value="low">Low (&lt;45)</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="prioritized-tasks-list" class="space-y-3"></div>
+        </section>
+
+        <section
+          id="completed-tasks-section"
+          class="hidden bg-white border border-slate-200 rounded-xl p-5 shadow-sm"
+        >
+          <h2 class="text-base font-bold text-slate-900 mb-3">Completed Tasks</h2>
+          <div id="completed-tasks-list" class="space-y-2"></div>
+        </section>
+
+        <section
+          data-view-panel="tasks-collisions"
+          class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm space-y-4"
+        >
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Collision Detection Rules &amp; Due Date Groups</h2>
+            <p id="collision-rules-text" class="text-xs text-slate-600 mt-1"></p>
+          </div>
+          <div id="collisions-list" class="space-y-3"></div>
+        </section>
+      </div>
+
+      <!-- VIEW 4: STUDY SCHEDULER -->
+      <section
+        data-view-panel="dashboard,scheduler"
+        class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <div>
+            <h2 class="text-base font-bold text-slate-900">Suggested Earlier Study Plan</h2>
+            <p class="text-xs text-slate-500">
+              Smooths upcoming work across available days up to your configured daily limit before each deadline
+            </p>
+          </div>
+          <span
+            id="overflow-badge"
+            class="hidden rounded-full bg-amber-100 border border-amber-300 px-3 py-1 text-xs font-semibold text-amber-900"
+          ></span>
+        </div>
+        <div id="study-plan-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"></div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
